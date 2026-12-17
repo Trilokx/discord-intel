@@ -1,13 +1,27 @@
 # discord-intel
 
-A small, generic, self-hostable toolkit for sending Discord webhook messages
-and inspecting your own server in read-only mode. It is designed for people
-who want reusable delivery primitives they can configure for their own
-channels, roles, and webhooks without inheriting anyone else's private
-automation, data, or server layout.
+A small, generic, self-hostable Python toolkit for **outbound** Discord
+delivery and **read-only** server inspection. It gives you reusable building
+blocks (a webhook client with persistent rate limiting and deduplication, embed
+helpers, a post log with reporting, a read-only Bot API inventory, and a
+fail-closed authorization pattern) that you configure for your own channels,
+roles, and webhooks.
 
-Version `0.1.0` is an intentionally narrow library and CLI. It is not a bot
-framework, not an inbound event listener, and not a hosted service.
+Version `0.1.0` is an intentionally narrow library and CLI. It is **not** a bot
+framework, **not** an inbound event listener, and **not** a hosted service: it
+never listens for events from Discord, and it only talks to Discord when you
+call it.
+
+## At a glance
+
+| It does | It does not |
+|---|---|
+| Post messages and embeds through Discord webhooks over HTTPS | Run a Gateway connection or receive any inbound event |
+| Retry with backoff and honour `429` / `Retry-After` | Expose an HTTP interactions endpoint |
+| Rate-limit per channel and deduplicate, persisted in SQLite | Register or handle slash commands |
+| Record every outcome in an append-only post log and report on it | Ship a bot, daemon, scheduler, or hosted service |
+| Take a read-only, redacted inventory of one server (HTTP `GET` only) | Modify your server, roles, channels, or members |
+| Provide a fail-closed allowlist and confirmation pattern for commands *you* build | Ship any built-in privileged or destructive commands |
 
 ## What is included
 
@@ -50,6 +64,46 @@ framework, not an inbound event listener, and not a hosted service.
 - A Discord webhook for each channel you want to post to.
 - Optionally, a Discord bot token and a server ID for read-only inventory.
 - No Docker, external database, broker, or message queue is required.
+
+## Try it locally (no Discord, no network)
+
+A self-contained demo shows deduplication and `429` handling end to end. It
+starts a fake webhook server on `127.0.0.1`, uses temporary SQLite databases,
+and never contacts Discord. No configuration, credentials, or `.env` file are
+needed.
+
+```sh
+python -m pip install -e ".[dev]"
+python examples/mock_delivery_demo.py
+```
+
+Expected output (timing varies slightly; a `webhook_retry` log line also goes to
+stderr):
+
+```text
+Mock delivery demo (localhost only, no Discord contact)
+1. First event: posted after 2 attempts
+   Server said 429 Retry-After=0.2; client waited [0.2]
+2. Identical event: duplicate_skipped (0 HTTP attempts)
+3. Fake server received 2 requests (1x 429, 1x 204)
+4. Post log by status: {"duplicate": 1, "posted": 1}
+```
+
+What it demonstrates:
+
+- The fake server answers the first POST with `429` and `Retry-After`, then
+  `204`. The client waits for the advertised time, retries, and logs a single
+  successful delivery.
+- A second, identical event is suppressed by the dedupe claim and never reaches
+  the server. It is recorded as `duplicate` in the post log.
+- The configured webhook URL is a synthetic HTTPS URL on a reserved `.invalid`
+  host. A small test transport redirects it to the local server, so the normal
+  URL validation (HTTPS only, host allowlist) stays enabled.
+
+Use `--retry-after SECONDS` to change the wait and `--format json` for
+machine-readable output. The behaviour is covered deterministically in
+`tests/test_mock_delivery_demo.py` (the sleep function is injected, so the tests
+do not really wait).
 
 ## Quickstart
 
@@ -205,6 +259,20 @@ walkthrough.
 
 ## Architecture at a glance
 
+The delivery path is a single synchronous pipeline. Each protective step fails
+closed on invalid configuration.
+
+```text
+send(channel, payload)
+  -> validate payload, resolve channel -> webhook route (HTTPS + host allowlist)
+  -> dedupe claim (SQLite)      duplicate? -> return duplicate_skipped, log "duplicate"
+  -> rate-limit slot (SQLite)   exhausted? -> raise LocalRateLimitError, log "rate_limited"
+  -> HTTPS POST                 429 -> wait Retry-After, retry; 5xx/timeout -> backoff, retry
+  -> finalize claim, write post-log row ("posted" or "failed")
+```
+
+Module relationships:
+
 ```text
 Environment / .env
         |
@@ -298,6 +366,7 @@ To adopt it:
 
 - [`docs/SETUP.md`](docs/SETUP.md): step-by-step Discord and environment setup.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): modules, data flow, trust boundaries.
+- [`examples/README.md`](examples/README.md): runnable synthetic examples, including the offline mock delivery demo.
 - [`docs/RUNBOOK.md`](docs/RUNBOOK.md): operation, health checks, key rotation, troubleshooting.
 - [`docs/SECURITY.md`](docs/SECURITY.md): threat model, fail-closed authorization, redaction.
 - [`docs/DATA.md`](docs/DATA.md): stored fields, retention, privacy, deletion.

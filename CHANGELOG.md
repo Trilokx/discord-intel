@@ -4,6 +4,22 @@ All notable changes to this project are documented in this file. The format
 follows the spirit of Keep a Changelog and the project uses semantic versioning
 for its public Python API and CLI.
 
+## [Unreleased]
+
+### Added
+
+- `examples/mock_delivery_demo.py`: an offline, reproducible demo that runs a
+  fake webhook server on loopback and shows deduplication of two identical
+  events plus a `429`/`Retry-After` retry ending in one logged delivery.
+- `tests/test_mock_delivery_demo.py`: deterministic tests for the demo
+  (injected sleep, temporary SQLite databases, no external network).
+
+### Changed
+
+- README: clearer scope (what the toolkit does and does not do, including no
+  Gateway listener, interactions endpoint, or slash-command registration),
+  delivery pipeline overview, and a local demo section.
+
 ## [0.1.0] - 2026-12-17
 
 ### Added

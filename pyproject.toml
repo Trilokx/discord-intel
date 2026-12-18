@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "discord-intel"
 version = "0.1.0"
-description = "A self-hostable Python library and CLI for outbound Discord webhook delivery and read-only server inspection."
+description = "Self-hosted Python library and CLI for outbound Discord webhook delivery and read-only server inspection."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"

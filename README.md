@@ -4,7 +4,7 @@
 
 <h1 align="center">discord-intel</h1>
 
-<p align="center"><strong>A self-hostable Python library and CLI for outbound Discord webhook delivery and read-only server inspection.</strong></p>
+<p align="center"><strong>Self-hosted Python library and CLI for outbound Discord webhook delivery and read-only server inspection.</strong></p>
 
 <p align="center">
   <a href="https://github.com/Trilokx/discord-intel/actions/workflows/ci.yml"><img src="https://github.com/Trilokx/discord-intel/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
